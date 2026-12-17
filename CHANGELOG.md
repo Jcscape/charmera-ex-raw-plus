@@ -1,5 +1,11 @@
 # Changelog
 
+## RAW+ 1.0.0-rawj.10 (2026-12-17)
+- **ALIGN** (PLAY menu, `align = on`): long exposures and trails line up each frame with the
+  first before stacking (up to 120 px of drift, whole Bayer cells, no rotation), so they can be
+  shot handheld. `tools/raw/test_align.c` checks it on a real RAW with simulated shake.
+- Smaller edge and RAW debug logs to make room.
+
 ## RAW+ 1.0.0-rawj.9 (2026-12-17)
 - The camera now writes **DNG directly** (`RAW/PICTnnnn.DNG`, 16-bit, full 1280 x 720, gray-world
   As Shot white balance) for single RAWs and long exposures, so editors open them straight off

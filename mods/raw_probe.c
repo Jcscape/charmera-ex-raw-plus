@@ -43,14 +43,17 @@ void raw_probe_set(int on) { raw_on = on != 0; }
 #define CARD_ABSENT (*(volatile unsigned char *)(FW_CARD_STATE + 4) == 0xFF)
 #define CTX FW_EDGE_CTX_PTR
 
-enum { STALE_TICKS = 1500, LOG_LINES = 10, LINE = 72, SAMPLE_STRIDE = 1024 };
+enum { STALE_TICKS = 1500, LOG_LINES = 8, LINE = 72, SAMPLE_STRIDE = 1024 };
 
 static Shot shot;
 static void *raw_alloc;
 static volatile B *raw_block;
 static U raw_sample, t_press, t_raw, t_jpeg;
 static int pending, quarantined, long_secs;
-static unsigned short *acc;          /* long exposure: summed 10-bit samples */
+static unsigned short *acc;
+static int align_on = 1;
+int raw_align_get(void) { return align_on; }
+void raw_align_set(int on) { align_on = on != 0; }          /* long exposure: summed 10-bit samples */
 static U acc_frames;
 int raw_long_get(void) { return long_secs; }
 void raw_long_set(int s) { long_secs = s; }
@@ -215,6 +218,8 @@ static int take_raw(void)
 /* Timed long exposure: sum RAW frames for long_secs (up to 64 frames) into acc, then take the
    normal JPEG. acc is written as RAW/PICTnnnn.DNG after the JPEG is saved. Returns 1 to go on
    with the JPEG. */
+#include "align.h"
+
 static int long_exposure(void)
 {
     if (quarantined || pending || acc || CARD_ABSENT || !ready_once()) {
@@ -237,6 +242,20 @@ static int long_exposure(void)
         ((volatile U *)a)[i] = pattern(i);
         ((volatile U *)a)[(GUARD + SIZE) / 4 + i] = pattern((GUARD + SIZE) / 4 + i);
     }
+    U abytes = 2 * 1280 * 2 + (align_on ? 2 * (AF_W * AF_H + AC_W * AC_H) : 0);
+    unsigned short *r0 = fw_malloc(abytes), *r1 = r0 + 1280;
+    if (!r0 && align_on) { abytes = 2 * 1280 * 2; r0 = fw_malloc(abytes); r1 = r0 + 1280; }
+    if (!r0) {
+        fw_free(acc); fw_free(raw_alloc); acc = 0; raw_alloc = 0;
+        note("long: no memory, JPEG only\r\n", 0, 0, 0, 0);
+        return 1;
+    }
+    unsigned char *rf = 0, *rc = 0, *cf = 0, *cc = 0;
+    if (abytes > 2 * 1280 * 2) {
+        rf = (unsigned char *)(r1 + 1280); cf = rf + AF_W * AF_H;
+        rc = cf + AF_W * AF_H; cc = rc + AC_W * AC_H;
+    }
+    int dx = 0, dy = 0, most = 0;
     U t0 = fw_ticks(), result = 0;
     acc_frames = 0;
     int trail = long_secs < 0;
@@ -251,17 +270,19 @@ static int long_exposure(void)
         if (result) break;
         if (!clear_record()) { result = 15; break; }
         const volatile B *p = raw_block + GUARD;
-        unsigned short *o = acc;
-        for (U i = 0; i < HEIGHT * ROW; i += 5, o += 4) {
-            U b0 = p[i], b1 = p[i + 1], b2 = p[i + 2], b3 = p[i + 3], b4 = p[i + 4];
-            U v[4] = { b0 | ((b1 & 3) << 8), (b1 >> 2) | ((b2 & 15) << 6),
-                       (b2 >> 4) | ((b3 & 63) << 4), (b3 >> 6) | (b4 << 2) };
-            for (int k = 0; k < 4; k++)
-                if (!trail) o[k] += v[k];
-                else if (v[k] > o[k]) o[k] = v[k];   /* lighten: brightest value wins */
+        if (rf) {
+            if (!acc_frames) build_thumbs(p, rf, rc, r0, r1);
+            else {
+                build_thumbs(p, cf, cc, r0, r1);
+                find_shift(rf, rc, cf, cc, &dx, &dy);
+                int m = (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy);
+                if (m > most) most = m;
+            }
         }
+        accumulate(p, acc, 2 * dx, 2 * dy, trail, r0);
         acc_frames++;
     }
+    fw_free(r0);
     volatile U *w = (volatile U *)a;
     for (U i = 0; i < GUARD / 4; i++)
         if (w[i] != pattern(i) || w[(GUARD + SIZE) / 4 + i] != pattern((GUARD + SIZE) / 4 + i))
@@ -277,7 +298,8 @@ static int long_exposure(void)
     if (!acc_frames || result == 12) {
         fw_free(acc); acc = 0;
     }
-    note("long: %d frames in %dms (code %d)\r\n", acc_frames, (fw_ticks() - t0) * 10, result, 0);
+    note("long: %d frames in %dms (code %d), align %d px\r\n", acc_frames, (fw_ticks() - t0) * 10, result,
+         rf ? 2 * most : (U)-1);
     t_press = fw_ticks();
     if (!route) { write_log(); blink_hold(0); }
     return route;
@@ -472,12 +494,15 @@ void raw_probe_apply(void)
     u32 branch = 0xEB000000u | ((((u32)pair_shutter - site - 8) >> 2) & 0x00FFFFFFu);
     raw_on = cfg_int("raw", 1) != 0;
     long_secs = cfg_int("long", 0);
+    align_on = cfg_int("align", 1) != 0;
     { int a = long_secs < 0 ? -long_secs : long_secs;
       if (a != 2 && a != 5 && a != 10) long_secs = 0; }
     enabled = patch32(site, FW_WORD_PHOTO_SHUTTER_CALL, branch);
     log_printf("RAW+JPEG: %s\r\n", (u32)(enabled ? "on, see RAWPAIR.TXT" : "shutter hook not as expected"));
 }
 #else
+int raw_align_get(void) { return 0; }
+void raw_align_set(int on) { (void)on; }
 int raw_long_get(void) { return 0; }
 void raw_long_set(int s) { (void)s; }
 void raw_probe_capture(int w, int h) { (void)w; (void)h; }

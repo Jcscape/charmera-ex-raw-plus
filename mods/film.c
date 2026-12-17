@@ -236,7 +236,7 @@ static int edge_value(int orig, int mode)
 #define EDGE_REG     (*(volatile u32 *)0xD0800290)  /* edge thresholds + gain (byte 2) */
 
 static int edge_log;
-static char elog[600];
+static char elog[256];
 static int elen;
 
 /* Debug: records what was set and what the hardware reads back (setting edge_log). */
@@ -444,10 +444,10 @@ static void draw_line(unsigned short *frame, const char *text, int y)
 #define KEY_POWER   0x7063  /* short press: options screen */
 #define KEY_OFF     0x7006  /* power off */
 
-enum { ROW_EXPOSURE, ROW_RAW, ROW_LONG, ROW_TIMER, ROW_CONTRAST, ROW_FADE, ROW_SATURATION, ROW_WARMTH, ROW_WB,
+enum { ROW_EXPOSURE, ROW_RAW, ROW_LONG, ROW_ALIGN, ROW_TIMER, ROW_CONTRAST, ROW_FADE, ROW_SATURATION, ROW_WARMTH, ROW_WB,
        ROW_SHARPNESS, ROW_BORDER, ROW_FLASH, ROW_BURST, ROW_LOTTERY, ROW_GRAIN, ROW_BLOOM, ROW_PIXEL, ROW_GALLERY, ROWS };
 static const char row_names[ROWS][12] = {
-    "EXPOSURE", "RAW", "LONG", "TIMER", "CONTRAST", "FADE", "SATURATION", "WARMTH", "WB", "SHARPNESS", "BORDER", "FLASH",
+    "EXPOSURE", "RAW", "LONG", "ALIGN", "TIMER", "CONTRAST", "FADE", "SATURATION", "WARMTH", "WB", "SHARPNESS", "BORDER", "FLASH",
     "BURST", "LOTTERY", "GRAIN", "BLOOM", "PIXEL", "GALLERY",
 };
 static int menu_open, menu_row, menu_dirty, flash_dirty, extras_dirty;
@@ -494,6 +494,9 @@ static void menu_text(char *buf, int mode)
         if (raw_long_get() > 0) fw_sprintf(buf, "LONG %dS", raw_long_get());
         else if (raw_long_get() < 0) fw_sprintf(buf, "TRAIL %dS", -raw_long_get());
         else fw_sprintf(buf, "LONG OFF");
+        break;
+    case ROW_ALIGN:
+        fw_sprintf(buf, "ALIGN %s", (u32)(raw_align_get() ? "ON" : "OFF"));
         break;
     case ROW_TIMER:
         if (timer_seconds()) fw_sprintf(buf, "TIMER %dS", timer_seconds());
@@ -542,6 +545,7 @@ static void menu_adjust(int mode, int dir)
     case ROW_PIXEL:      pixel_set_mode(pixel_mode() + dir); extras_dirty = 1; return;
     case ROW_TIMER:      timer_adjust(dir); return;
     case ROW_RAW:        raw_probe_set(!raw_probe_enabled()); extras_dirty = 1; return;
+    case ROW_ALIGN:      raw_align_set(!raw_align_get()); extras_dirty = 1; return;
     case ROW_LONG: {
         static const signed char steps[7] = { 0, 2, 5, 10, -2, -5, -10 };
         int i = 0;
@@ -586,6 +590,7 @@ static void menu_close(void)
             cfg_set("raw", raw_probe_enabled() ? "on" : "off");
             fw_sprintf(v, "%d", raw_long_get());
             cfg_set("long", v);
+            cfg_set("align", raw_align_get() ? "on" : "off");
         }
         fw_sprintf(v, "%d", pixel_mode());
         cfg_set("pixel", v);
@@ -624,7 +629,7 @@ static int menu_key(u32 msg)
             return 0;   /* let photo mode open the gallery */
         }
         menu_row++;
-        if (menu_row == ROW_RAW && !raw_probe_hooked()) menu_row += 2;
+        if (menu_row == ROW_RAW && !raw_probe_hooked()) menu_row += 3;
         if (menu_row == ROW_TIMER && !timer_available()) menu_row++;
         return 1;
     }

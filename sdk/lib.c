@@ -3,7 +3,7 @@
 
 void *memcpy(void *d, const void *s, unsigned n);
 
-static char log_buf[4096];   /* 16 films log about 1.9 KB */
+static char log_buf[3072];   /* 16 films log about 1.9 KB; HACKLOG.TXT is about 2.4 KB */
 static int log_len;
 
 /* Formats one entry with the firmware's sprintf. Up to four word-sized arguments. */
