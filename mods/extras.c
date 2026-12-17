@@ -64,7 +64,7 @@ struct palette {
     u32 id;
     int level;
 };
-static struct palette pals[2];
+static struct palette *pals;   /* 3.6 KB, allocated the first time LOTTERY is used */
 static volatile int cur;          /* palette for the next photo and the live view */
 static void palette_next(void);
 
@@ -197,6 +197,11 @@ static void palette_next(void)
 {
     int other = cur ^ 1;
     if (!lottery) return;
+    if (!pals) {
+        pals = fw_malloc(2 * sizeof *pals);
+        if (!pals) return;
+        for (unsigned i = 0; i < 2 * sizeof *pals; i++) ((u8 *)pals)[i] = 0;
+    }
     palette_make(&pals[other], lottery, rnd() ^ fw_ticks());
     cur = other;
 }
@@ -207,7 +212,7 @@ void extras_preview(unsigned short *frame)
 {
     const unsigned short *rgb;
     int y, x;
-    if (!lottery) return;
+    if (!lottery || !pals) return;
     rgb = pals[cur].rgb;
     for (y = 0; y < 80; y++) {
         unsigned short *row = frame + y * 160;
@@ -303,7 +308,7 @@ void extras_capture(u8 *buf, int w, int h, char *note)
     int used = cur;
 
     t_fx = 0;
-    if (lottery && pals[used].level) {
+    if (lottery && pals && pals[used].level) {
         palette_apply(&pals[used], buf, w, h);
         fw_sprintf(note, "L%d-%04X", pals[used].level, pals[used].id & 0xFFFF);
         t_fx = 1;

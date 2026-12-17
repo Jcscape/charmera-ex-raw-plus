@@ -1,5 +1,11 @@
 # Changelog
 
+## RAW+ 1.0.0-rawj.11 (2026-12-17)
+- Faster ALIGN: one green sample per Bayer cell, a three-level search (40x22, 160x90, 640x360),
+  and a sparser fine comparison. Exact on simulated shake up to 118 px, also 8x darker with heavy noise.
+- LOTTERY palettes are allocated only when used (3.6 KB of headroom back).
+- First hardware test of ALIGN (rawj.10): TRAIL 5S handheld, 36 px drift corrected.
+
 ## RAW+ 1.0.0-rawj.10 (2026-12-17)
 - **ALIGN** (PLAY menu, `align = on`): long exposures and trails line up each frame with the
   first before stacking (up to 120 px of drift, whole Bayer cells, no rotation), so they can be

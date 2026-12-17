@@ -43,7 +43,7 @@ void raw_probe_set(int on) { raw_on = on != 0; }
 #define CARD_ABSENT (*(volatile unsigned char *)(FW_CARD_STATE + 4) == 0xFF)
 #define CTX FW_EDGE_CTX_PTR
 
-enum { STALE_TICKS = 1500, LOG_LINES = 8, LINE = 72, SAMPLE_STRIDE = 1024 };
+enum { STALE_TICKS = 1500, LOG_LINES = 12, LINE = 72, SAMPLE_STRIDE = 1024 };
 
 static Shot shot;
 static void *raw_alloc;
@@ -242,7 +242,7 @@ static int long_exposure(void)
         ((volatile U *)a)[i] = pattern(i);
         ((volatile U *)a)[(GUARD + SIZE) / 4 + i] = pattern((GUARD + SIZE) / 4 + i);
     }
-    U abytes = 2 * 1280 * 2 + (align_on ? 2 * (AF_W * AF_H + AC_W * AC_H) : 0);
+    U abytes = 2 * 1280 * 2 + (align_on ? 2 * (AF_W * AF_H + AC_W * AC_H + AV_W * AV_H) : 0);
     unsigned short *r0 = fw_malloc(abytes), *r1 = r0 + 1280;
     if (!r0 && align_on) { abytes = 2 * 1280 * 2; r0 = fw_malloc(abytes); r1 = r0 + 1280; }
     if (!r0) {
@@ -250,10 +250,11 @@ static int long_exposure(void)
         note("long: no memory, JPEG only\r\n", 0, 0, 0, 0);
         return 1;
     }
-    unsigned char *rf = 0, *rc = 0, *cf = 0, *cc = 0;
+    unsigned char *rf = 0, *rc = 0, *rv = 0, *cf = 0, *cc = 0, *cv = 0;
     if (abytes > 2 * 1280 * 2) {
         rf = (unsigned char *)(r1 + 1280); cf = rf + AF_W * AF_H;
         rc = cf + AF_W * AF_H; cc = rc + AC_W * AC_H;
+        rv = cc + AC_W * AC_H; cv = rv + AV_W * AV_H;
     }
     int dx = 0, dy = 0, most = 0;
     U t0 = fw_ticks(), result = 0;
@@ -271,10 +272,10 @@ static int long_exposure(void)
         if (!clear_record()) { result = 15; break; }
         const volatile B *p = raw_block + GUARD;
         if (rf) {
-            if (!acc_frames) build_thumbs(p, rf, rc, r0, r1);
+            if (!acc_frames) build_thumbs(p, rf, rc, rv, r1);
             else {
-                build_thumbs(p, cf, cc, r0, r1);
-                find_shift(rf, rc, cf, cc, &dx, &dy);
+                build_thumbs(p, cf, cc, cv, r1);
+                find_shift(rf, rc, rv, cf, cc, cv, &dx, &dy);
                 int m = (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy);
                 if (m > most) most = m;
             }

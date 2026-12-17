@@ -13,6 +13,9 @@
 #define AC_H 90
 #define A_MAXC 14             /* coarse cells */
 #define A_MAXF 60             /* fine cells = 120 sensor pixels */
+#define AV_W 40
+#define AV_H 22
+#define A_MAXV 4              /* very coarse cells */
 
 static void unpack_row(const volatile unsigned char *p, unsigned short *o)
 {
@@ -25,14 +28,14 @@ static void unpack_row(const volatile unsigned char *p, unsigned short *o)
     }
 }
 
+/* One green pixel per Bayer cell (the one on the odd row), then 4x4 and 16x16 averages. */
 static void build_thumbs(const volatile unsigned char *frame, unsigned char *fine,
-                         unsigned char *coarse, unsigned short *r0, unsigned short *r1)
+                         unsigned char *coarse, unsigned char *vc, unsigned short *r1)
 {
     for (int cy = 0; cy < AF_H; cy++) {
-        unpack_row(frame + (2 * cy) * 1600, r0);           /* B G B G */
         unpack_row(frame + (2 * cy + 1) * 1600, r1);       /* G R G R */
         unsigned char *f = fine + cy * AF_W;
-        for (int cx = 0; cx < AF_W; cx++) f[cx] = (r0[2 * cx + 1] + r1[2 * cx]) >> 3;
+        for (int cx = 0; cx < AF_W; cx++) f[cx] = r1[2 * cx] >> 2;
     }
     for (int y = 0; y < AC_H; y++)
         for (int x = 0; x < AC_W; x++) {
@@ -42,6 +45,15 @@ static void build_thumbs(const volatile unsigned char *frame, unsigned char *fin
                 s += f[0] + f[1] + f[2] + f[3];
             }
             coarse[y * AC_W + x] = s >> 4;
+        }
+    for (int y = 0; y < AV_H; y++)
+        for (int x = 0; x < AV_W; x++) {
+            unsigned s = 0;
+            for (int j = 0; j < 4; j++) {
+                const unsigned char *c = coarse + (4 * y + j) * AC_W + 4 * x;
+                s += c[0] + c[1] + c[2] + c[3];
+            }
+            vc[y * AV_W + x] = s >> 4;
         }
 }
 
@@ -60,47 +72,67 @@ static unsigned sad(const unsigned char *r, const unsigned char *c, int w, int x
     return s;
 }
 
-static int clampi_a(int v, int m) { return v < -m ? -m : v > m ? m : v; }
-
-/* *dx, *dy: previous shift in fine cells on entry (tried first, to cut the search short),
-   new shift on exit. The coarse search covers the whole +-A_MAXC range. */
-static void find_shift(const unsigned char *rf, const unsigned char *rc,
-                       const unsigned char *cf, const unsigned char *cc, int *dx, int *dy)
+static void search(const unsigned char *r, const unsigned char *c, int w, int h, int m,
+                   int step, int cx, int cy, int range, int lim, int *bx, int *by)
 {
-    int bx = clampi_a(*dx / 4, A_MAXC), by = clampi_a(*dy / 4, A_MAXC);
-    unsigned best = sad(rc, cc, AC_W, 16, AC_W - 16, 16, AC_H - 16, 2, bx, by, ~0u);
-    for (int y = -A_MAXC; y <= A_MAXC; y++)
-        for (int x = -A_MAXC; x <= A_MAXC; x++) {
-            unsigned s = sad(rc, cc, AC_W, 16, AC_W - 16, 16, AC_H - 16, 2, x, y, best);
-            if (s < best) { best = s; bx = x; by = y; }
+    unsigned best = ~0u;
+    *bx = cx; *by = cy;
+    for (int y = cy - range; y <= cy + range; y++)
+        for (int x = cx - range; x <= cx + range; x++) {
+            if (x < -lim || x > lim || y < -lim || y > lim) continue;
+            unsigned s = sad(r, c, w, m, w - m, m, h - m, step, x, y, best);
+            if (s < best) { best = s; *bx = x; *by = y; }
         }
-    int fx0 = bx * 4, fy0 = by * 4;
-    bx = fx0; by = fy0;
-    best = ~0u;
-    for (int y = fy0 - 3; y <= fy0 + 3; y++)
-        for (int x = fx0 - 3; x <= fx0 + 3; x++) {
-            if (x < -A_MAXF || x > A_MAXF || y < -A_MAXF || y > A_MAXF) continue;
-            unsigned s = sad(rf, cf, AF_W, 64, AF_W - 64, 64, AF_H - 64, 2, x, y, best);
-            if (s < best) { best = s; bx = x; by = y; }
-        }
-    *dx = bx;
-    *dy = by;
 }
 
-/* acc(p) += frame(p + d), d in sensor pixels (even). Edges repeat the nearest pixel. */
+/* Very coarse (16 cells) over the whole range, then coarse (4 cells) +-3, then fine +-3.
+   rv/cv are the 40 x 22 maps. */
+static void find_shift(const unsigned char *rf, const unsigned char *rc, const unsigned char *rv,
+                       const unsigned char *cf, const unsigned char *cc, const unsigned char *cv,
+                       int *dx, int *dy)
+{
+    int x, y;
+    search(rv, cv, AV_W, AV_H, 5, 1, 0, 0, A_MAXV, A_MAXV, &x, &y);
+    search(rc, cc, AC_W, AC_H, 16, 2, 4 * x, 4 * y, 3, A_MAXC, &x, &y);
+    int fx = 4 * x, fy = 4 * y;
+    unsigned best = ~0u;
+    *dx = fx; *dy = fy;
+    for (y = fy - 3; y <= fy + 3; y++)
+        for (x = fx - 3; x <= fx + 3; x++) {
+            if (x < -A_MAXF || x > A_MAXF || y < -A_MAXF || y > A_MAXF) continue;
+            unsigned s = 0;
+            for (int yy = 64; yy < AF_H - 64 && s < best; yy += 2) {
+                const unsigned char *a = rf + yy * AF_W, *b = cf + (yy + y) * AF_W + x;
+                for (int xx = 64; xx < AF_W - 64; xx += 4) {
+                    int d = a[xx] - b[xx];
+                    s += d < 0 ? -d : d;
+                }
+            }
+            if (s < best) { best = s; *dx = x; *dy = y; }
+        }
+}
+
+/* acc(p) += frame(p + d), d in sensor pixels (even). Edges repeat the nearest pixel of the
+   same colour. */
 static void accumulate(const volatile unsigned char *frame, unsigned short *acc, int dx, int dy,
                        int trail, unsigned short *row)
 {
+    int x0 = dx < 0 ? -dx : 0, x1 = dx > 0 ? 1280 - dx : 1280;
     for (int y = 0; y < 720; y++) {
         int sy = y + dy;
-        sy = sy < 0 ? 0 : sy > 719 ? 719 : sy;
+        sy = sy < 0 ? (y & 1) : sy > 719 ? 718 + (y & 1) : sy;
         unpack_row(frame + sy * 1600, row);
         unsigned short *o = acc + y * 1280;
-        for (int x = 0; x < 1280; x++) {
-            int sx = x + dx;
-            unsigned v = row[sx < 0 ? (x & 1) : sx > 1279 ? 1278 + (x & 1) : sx];
-            if (!trail) o[x] += v;
-            else if (v > o[x]) o[x] = v;
+        const unsigned short *src = row + dx;
+        int x;
+        if (!trail) {
+            for (x = x0; x < x1; x++) o[x] += src[x];
+            for (x = 0; x < x0; x++) o[x] += row[x & 1];
+            for (x = x1; x < 1280; x++) o[x] += row[1278 + (x & 1)];
+        } else {
+            for (x = x0; x < x1; x++) if (src[x] > o[x]) o[x] = src[x];
+            for (x = 0; x < x0; x++) if (row[x & 1] > o[x]) o[x] = row[x & 1];
+            for (x = x1; x < 1280; x++) if (row[1278 + (x & 1)] > o[x]) o[x] = row[1278 + (x & 1)];
         }
     }
 }
