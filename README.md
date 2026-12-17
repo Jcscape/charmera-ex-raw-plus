@@ -6,7 +6,7 @@ camera remembers the last film, a self timer, and a capture blink. Everything el
 described below the line.
 
 > [!WARNING]
-> Experimental. Built with AI help (ChatGPT, then Claude) and tested on **one** v008 camera:
+> Experimental. Built with AI help and tested on **one** v008 camera:
 > 14 RAW+JPEG pairs over several power-ons, plus video and gallery use after RAW shots. Use at
 > your own risk. No firmware is changed beyond the normal Charmera EX install. The RAW feature
 > is in `HACK.BIN` and turns off with `raw_pair = off`.
