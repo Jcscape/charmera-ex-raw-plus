@@ -60,7 +60,7 @@ that crop as its default crop. With `--full`, editors show the whole 16:9 frame.
 ## Known limits
 
 - The RAW and the JPEG are separate exposures about half a second apart.
-- Tested on one camera. Self timer, flash and burst go through the same shutter path, but no RAW
-  shot has used them on hardware yet. Burst frames after the first are JPEG only.
+- Tested on one camera, including RAW shots with the self timer, flash and burst. Burst takes
+  each frame as a full capture about 2 s apart, so every burst frame gets its own RAW.
 - v012 (OV9732) cameras are not supported by this mod. See
   [charmera-raw](https://github.com/filmicgaze/charmera-raw) for v012.
