@@ -1,5 +1,9 @@
 # Changelog
 
+## RAW+ 1.0.0-rawj.4 (2026-12-16)
+- **Highlight bloom** (`bloom = 0..64` in HACK.INI): a soft, neutral glow around bright areas,
+  applied to the saved JPEG.
+
 ## RAW+ 1.0.0-rawj.3 (2026-12-16)
 Fork of Charmera EX 1.0.0 (commit de314a1).
 

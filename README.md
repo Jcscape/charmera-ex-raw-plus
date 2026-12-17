@@ -22,6 +22,8 @@ described below the line.
   [docs/RAW.md](docs/RAW.md).
 - **Last film memory** (`remember_film = on`): photo mode reopens on the last film.
 - **Self timer**: off, 3 s or 10 s, from the PLAY menu.
+- **Highlight bloom** (`bloom = 24`, say): a soft glow around lights and bright areas in the
+  saved JPEG. The RAW is unaffected.
 - **Capture blink** (`capture_blink = on`): the preview goes black for the capture. With RAW on,
   it stays black from the press until the JPEG frame is taken, so you know when to hold still.
 

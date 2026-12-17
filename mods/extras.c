@@ -20,13 +20,15 @@
  */
 #include "fw.h"
 #include "mods.h"
+#define fw_free ((void (*)(void *))FW_FREE)
 
 #define fw_ticks ((u32 (*)(void))FW_TICKS)
 #define SET(off) (*(volatile unsigned char *)(FW_SETTINGS + (off)))
 
 typedef unsigned char u8;
 
-static int lottery, grain, timing;
+static int lottery, grain, timing, bloom;
+enum { BLOOM_T = 170 };   /* luma above this glows */
 static u32 seed;
 
 static u8 clamp_tab[768];
@@ -108,6 +110,8 @@ void extras_apply(void)
     palette_next();
     if (lottery) log_printf("extras: color lottery level %d\r\n", lottery);
     if (grain) log_printf("extras: grain %d\r\n", grain);
+    bloom = clampi(cfg_int("bloom", 0), 0, 64);
+    if (bloom) log_printf("extras: bloom %d\r\n", bloom);
     if (timing) log_printf("extras: timing log to HACKTIME.TXT\r\n");
 }
 
@@ -236,6 +240,60 @@ static void palette_apply(const struct palette *p, u8 *buf, int w, int h)
     }
 }
 
+/* Highlight bloom on the luma: average the light above BLOOM_T in 8x8 blocks, blur that small
+   map (three box passes each way, about 40 px of spread at full size), and add it back with
+   bilinear upsampling. Chroma is left alone, so the glow is neutral. Memory comes from the heap
+   for this photo only. */
+static void bloom_apply(u8 *buf, int w, int h)
+{
+    int gw = w / 8, gh = h / 8, x, y, i, pass;
+    const u8 *cl = clamp_tab + 256;
+    if (gw < 8 || gh < 8) return;
+    unsigned short *a = fw_malloc(gw * gh * 4 + gw * 2);
+    if (!a) return;
+    unsigned short *b = a + gw * gh, *line = b + gw * gh;
+    for (y = 0; y < gh; y++)
+        for (x = 0; x < gw; x++) {
+            u32 sum = 0;
+            for (i = 0; i < 8; i += 2) {
+                int py = y * 8 + i;
+                const u8 *row = buf + (py >> 1) * 3 * w + ((py & 1) ? 2 * w : 0) + x * 8;
+                for (int k = 0; k < 8; k += 2) { int v = row[k] - BLOOM_T; if (v > 0) sum += v; }
+            }
+            a[y * gw + x] = sum;               /* 16 samples: up to 1360 */
+        }
+    for (pass = 0; pass < 3; pass++) {
+        for (y = 0; y < gh; y++)
+            for (x = 0; x < gw; x++) {
+                u32 sum = 0;
+                for (i = -2; i <= 2; i++) { int xx = x + i; xx = xx < 0 ? 0 : xx >= gw ? gw - 1 : xx; sum += a[y * gw + xx]; }
+                b[y * gw + x] = sum / 5;
+            }
+        for (y = 0; y < gh; y++)
+            for (x = 0; x < gw; x++) {
+                u32 sum = 0;
+                for (i = -2; i <= 2; i++) { int yy = y + i; yy = yy < 0 ? 0 : yy >= gh ? gh - 1 : yy; sum += b[yy * gw + x]; }
+                a[y * gw + x] = sum / 5;
+            }
+    }
+    for (y = 0; y < h; y++) {
+        int fy = y - 4, gy = fy < 0 ? 0 : fy >> 3, ty = fy < 0 ? 0 : fy & 7;
+        int gy1 = gy + 1 < gh ? gy + 1 : gh - 1;
+        if (gy >= gh) { gy = gy1 = gh - 1; ty = 0; }
+        for (x = 0; x < gw; x++)
+            line[x] = (a[gy * gw + x] * (8 - ty) + a[gy1 * gw + x] * ty) >> 3;
+        u8 *row = buf + (y >> 1) * 3 * w + ((y & 1) ? 2 * w : 0);
+        for (x = 0; x < w; x++) {
+            int fx = x - 4, gx = fx < 0 ? 0 : fx >> 3, tx = fx < 0 ? 0 : fx & 7;
+            int gx1 = gx + 1 < gw ? gx + 1 : gw - 1;
+            if (gx >= gw) { gx = gx1 = gw - 1; tx = 0; }
+            int g = (line[gx] * (8 - tx) + line[gx1] * tx) >> 3;
+            if (g) row[x] = cl[row[x] + ((g * bloom) >> 10)];
+        }
+    }
+    fw_free(a);
+}
+
 /* Called from film_capture() with the full-size GP420 photo (3*w bytes per 2 lines:
    even luma, chroma, odd luma) before the border is drawn. note gets text for the border. */
 void extras_capture(u8 *buf, int w, int h, char *note)
@@ -249,6 +307,10 @@ void extras_capture(u8 *buf, int w, int h, char *note)
         palette_apply(&pals[used], buf, w, h);
         fw_sprintf(note, "L%d-%04X", pals[used].level, pals[used].id & 0xFFFF);
         t_fx = 1;
+    }
+    if (bloom) {
+        t_fx = 1;
+        bloom_apply(buf, w, h);
     }
     if (grain) {
         t_fx = 1;
@@ -306,3 +368,5 @@ void extras_set_lottery(int level)
 }
 int extras_grain(void) { return grain; }
 void extras_set_grain(int strength) { grain = clampi(strength, 0, 64); }
+int extras_bloom(void) { return bloom; }
+void extras_set_bloom(int strength) { bloom = clampi(strength, 0, 64); }
