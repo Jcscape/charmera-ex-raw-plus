@@ -57,6 +57,8 @@ int extras_lottery(void);
 void extras_set_lottery(int level);
 int extras_grain(void);
 void extras_set_grain(int strength);
+int extras_bloom(void);
+void extras_set_bloom(int strength);
 
 /* Set by a mod to see photo mode messages first; return 1 to swallow one (mods/keys.c). */
 extern int (*keys_handler)(u32 msg);

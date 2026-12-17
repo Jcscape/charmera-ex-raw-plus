@@ -1,8 +1,11 @@
 # Changelog
 
+## RAW+ 1.0.0-rawj.5 (2026-12-16)
+- BLOOM in the PLAY menu (after GRAIN), steps of 8.
+
 ## RAW+ 1.0.0-rawj.4 (2026-12-16)
 - **Highlight bloom** (`bloom = 0..64` in HACK.INI): a soft, neutral glow around bright areas,
-  applied to the saved JPEG.
+  applied to the saved JPEG. Also in the PLAY menu.
 
 ## RAW+ 1.0.0-rawj.3 (2026-12-16)
 Fork of Charmera EX 1.0.0 (commit de314a1).

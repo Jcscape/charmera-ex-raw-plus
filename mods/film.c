@@ -445,10 +445,10 @@ static void draw_line(unsigned short *frame, const char *text, int y)
 #define KEY_OFF     0x7006  /* power off */
 
 enum { ROW_EXPOSURE, ROW_TIMER, ROW_CONTRAST, ROW_FADE, ROW_SATURATION, ROW_WARMTH, ROW_WB,
-       ROW_SHARPNESS, ROW_BORDER, ROW_FLASH, ROW_BURST, ROW_LOTTERY, ROW_GRAIN, ROW_PIXEL, ROW_GALLERY, ROWS };
+       ROW_SHARPNESS, ROW_BORDER, ROW_FLASH, ROW_BURST, ROW_LOTTERY, ROW_GRAIN, ROW_BLOOM, ROW_PIXEL, ROW_GALLERY, ROWS };
 static const char row_names[ROWS][12] = {
     "EXPOSURE", "TIMER", "CONTRAST", "FADE", "SATURATION", "WARMTH", "WB", "SHARPNESS", "BORDER", "FLASH",
-    "BURST", "LOTTERY", "GRAIN", "PIXEL", "GALLERY",
+    "BURST", "LOTTERY", "GRAIN", "BLOOM", "PIXEL", "GALLERY",
 };
 static int menu_open, menu_row, menu_dirty, flash_dirty, extras_dirty;
 
@@ -495,6 +495,10 @@ static void menu_text(char *buf, int mode)
         if (!extras_grain()) fw_sprintf(buf, "%s OFF", row_names[menu_row]);
         else fw_sprintf(buf, "%s %d", row_names[menu_row], extras_grain());
         break;
+    case ROW_BLOOM:
+        if (!extras_bloom()) fw_sprintf(buf, "%s OFF", row_names[menu_row]);
+        else fw_sprintf(buf, "%s %d", row_names[menu_row], extras_bloom());
+        break;
     default:             fw_sprintf(buf, "PLAY = GALLERY"); break;
     }
 }
@@ -526,6 +530,7 @@ static void menu_adjust(int mode, int dir)
     case ROW_BURST:      extras_set_burst(!extras_burst()); extras_dirty = 1; return;
     case ROW_LOTTERY:    extras_set_lottery(extras_lottery() + dir); extras_dirty = 1; return;
     case ROW_GRAIN:      extras_set_grain(extras_grain() + 8 * dir); extras_dirty = 1; return;
+    case ROW_BLOOM:      extras_set_bloom(extras_bloom() + 8 * dir); extras_dirty = 1; return;
     case ROW_PIXEL:      pixel_set_mode(pixel_mode() + dir); extras_dirty = 1; return;
     case ROW_TIMER:      timer_adjust(dir); return;
     default:             return;
@@ -558,6 +563,8 @@ static void menu_close(void)
         cfg_set("lottery", v);
         fw_sprintf(v, "%d", extras_grain());
         cfg_set("grain", v);
+        fw_sprintf(v, "%d", extras_bloom());
+        cfg_set("bloom", v);
         fw_sprintf(v, "%d", pixel_mode());
         cfg_set("pixel", v);
     }
