@@ -1,5 +1,9 @@
 # Changelog
 
+## RAW+ 1.0.0-rawj.6 (2026-12-16)
+- RAW ON/OFF in the PLAY menu (saved as `raw = on/off`). `raw_pair` still has to be on for the
+  row to appear.
+
 ## RAW+ 1.0.0-rawj.5 (2026-12-16)
 - BLOOM in the PLAY menu (after GRAIN), steps of 8.
 

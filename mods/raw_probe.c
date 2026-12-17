@@ -22,8 +22,10 @@
 #define fw_ticks   ((u32 (*)(void))FW_TICKS)
 #define fw_mkdir   ((int (*)(const char *))FW_MKDIR)
 
-static int enabled;
-int raw_probe_enabled(void) { return enabled; }
+static int enabled, raw_on = 1;
+int raw_probe_hooked(void) { return enabled; }            /* shutter hook installed (raw_pair) */
+int raw_probe_enabled(void) { return enabled && raw_on; } /* RAW taken on this press */
+void raw_probe_set(int on) { raw_on = on != 0; }
 
 #if FW_ID_WORD == 0x000DA8E5u
 #define V008_OFFLINE
@@ -41,7 +43,7 @@ int raw_probe_enabled(void) { return enabled; }
 #define CARD_ABSENT (*(volatile unsigned char *)(FW_CARD_STATE + 4) == 0xFF)
 #define CTX FW_EDGE_CTX_PTR
 
-enum { STALE_TICKS = 1500, LOG_LINES = 20, LINE = 80, SAMPLE_STRIDE = 1024 };
+enum { STALE_TICKS = 1500, LOG_LINES = 16, LINE = 80, SAMPLE_STRIDE = 1024 };
 
 static Shot shot;
 static void *raw_alloc;
@@ -208,6 +210,7 @@ static int take_raw(void)
 
 static int pair_shutter(void)
 {
+    if (!raw_on) return fw_shutter();
     shots++;
     t_press = fw_ticks();
     t_jpeg = 0;
@@ -332,6 +335,7 @@ void raw_probe_apply(void)
     }
     u32 site = FW_PHOTO_SHUTTER_CALL;
     u32 branch = 0xEB000000u | ((((u32)pair_shutter - site - 8) >> 2) & 0x00FFFFFFu);
+    raw_on = cfg_int("raw", 1) != 0;
     enabled = patch32(site, FW_WORD_PHOTO_SHUTTER_CALL, branch);
     log_printf("RAW+JPEG: %s\r\n", (u32)(enabled ? "on, see RAWPAIR.TXT" : "shutter hook not as expected"));
 }

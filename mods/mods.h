@@ -13,6 +13,8 @@ int restore_apply(void);
 void blink_apply(void);
 void raw_probe_apply(void);
 int raw_probe_enabled(void);
+int raw_probe_hooked(void);
+void raw_probe_set(int on);
 void raw_probe_capture(int w, int h);
 void raw_probe_finish(u32 status);
 void raw_probe_gallery(void);

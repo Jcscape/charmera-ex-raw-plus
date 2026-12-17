@@ -444,10 +444,10 @@ static void draw_line(unsigned short *frame, const char *text, int y)
 #define KEY_POWER   0x7063  /* short press: options screen */
 #define KEY_OFF     0x7006  /* power off */
 
-enum { ROW_EXPOSURE, ROW_TIMER, ROW_CONTRAST, ROW_FADE, ROW_SATURATION, ROW_WARMTH, ROW_WB,
+enum { ROW_EXPOSURE, ROW_RAW, ROW_TIMER, ROW_CONTRAST, ROW_FADE, ROW_SATURATION, ROW_WARMTH, ROW_WB,
        ROW_SHARPNESS, ROW_BORDER, ROW_FLASH, ROW_BURST, ROW_LOTTERY, ROW_GRAIN, ROW_BLOOM, ROW_PIXEL, ROW_GALLERY, ROWS };
 static const char row_names[ROWS][12] = {
-    "EXPOSURE", "TIMER", "CONTRAST", "FADE", "SATURATION", "WARMTH", "WB", "SHARPNESS", "BORDER", "FLASH",
+    "EXPOSURE", "RAW", "TIMER", "CONTRAST", "FADE", "SATURATION", "WARMTH", "WB", "SHARPNESS", "BORDER", "FLASH",
     "BURST", "LOTTERY", "GRAIN", "BLOOM", "PIXEL", "GALLERY",
 };
 static int menu_open, menu_row, menu_dirty, flash_dirty, extras_dirty;
@@ -487,6 +487,9 @@ static void menu_text(char *buf, int mode)
         else fw_sprintf(buf, "%s %d", row_names[menu_row], extras_lottery());
         break;
     case ROW_PIXEL:      fw_sprintf(buf, "%s %s", row_names[menu_row], pixel_name()); break;
+    case ROW_RAW:
+        fw_sprintf(buf, "RAW %s", (u32)(raw_probe_enabled() ? "ON" : "OFF"));
+        break;
     case ROW_TIMER:
         if (timer_seconds()) fw_sprintf(buf, "TIMER %dS", timer_seconds());
         else fw_sprintf(buf, "TIMER OFF");
@@ -533,6 +536,7 @@ static void menu_adjust(int mode, int dir)
     case ROW_BLOOM:      extras_set_bloom(extras_bloom() + 8 * dir); extras_dirty = 1; return;
     case ROW_PIXEL:      pixel_set_mode(pixel_mode() + dir); extras_dirty = 1; return;
     case ROW_TIMER:      timer_adjust(dir); return;
+    case ROW_RAW:        raw_probe_set(!raw_probe_enabled()); extras_dirty = 1; return;
     default:             return;
     }
     menu_dirty = 1;
@@ -565,6 +569,7 @@ static void menu_close(void)
         cfg_set("grain", v);
         fw_sprintf(v, "%d", extras_bloom());
         cfg_set("bloom", v);
+        if (raw_probe_hooked()) cfg_set("raw", raw_probe_enabled() ? "on" : "off");
         fw_sprintf(v, "%d", pixel_mode());
         cfg_set("pixel", v);
     }
@@ -602,6 +607,7 @@ static int menu_key(u32 msg)
             return 0;   /* let photo mode open the gallery */
         }
         menu_row++;
+        if (menu_row == ROW_RAW && !raw_probe_hooked()) menu_row++;
         if (menu_row == ROW_TIMER && !timer_available()) menu_row++;
         return 1;
     }

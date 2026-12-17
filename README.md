@@ -13,7 +13,7 @@ described below the line.
 
 ## What it adds
 
-- **RAW + JPEG pairs** (`raw_pair = on`, v008 only). Each shutter press saves the normal
+- **RAW + JPEG pairs** (`raw_pair = on`, v008 only; switch RAW on and off from the PLAY menu). Each shutter press saves the normal
   filtered JPEG in `DCIM` and the camera's full **1280 × 720 ten-bit Bayer frame** as
   `RAW/PICTnnnn.R10`, with the same number. The RAW is untouched by the film look, sharpening
   and JPEG compression, and covers the **whole sensor**. The stock JPEG only uses the middle

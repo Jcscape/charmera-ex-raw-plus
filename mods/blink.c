@@ -22,6 +22,7 @@ enum { HOLD_LIMIT = 300 };   /* 3 s: never leave the preview black if a capture 
 /* RAW + JPEG: black from the shutter press until the JPEG frame is taken. */
 void blink_hold(int on)
 {
+    if (on && !raw_probe_enabled()) return;
     held_at = fw_ticks();
     held = on && blink_enabled;
 }
@@ -75,7 +76,7 @@ void blink_apply(void)
     if (!preview_ok && (blink || timer))
         log_printf("preview feedback: firmware hook not as expected\r\n");
     blink = blink && preview_ok;
-    if ((blink || raw_probe_enabled()) &&
+    if ((blink || raw_probe_hooked()) &&
         patch32(FW_PHOTO_FINISH_CALL, FW_WORD_PHOTO_FINISH_CALL,
                 arm_bl(FW_PHOTO_FINISH_CALL, (u32)blink_finish)) && blink) {
         blink_enabled = 1;
