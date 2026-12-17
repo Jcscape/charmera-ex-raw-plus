@@ -1,5 +1,11 @@
 # Changelog
 
+## RAW+ 1.0.0-rawj.7 (2026-12-16)
+- **LONG** exposure in the PLAY menu (OFF/2S/5S/10S, `long`): sums RAW frames for that time (up
+  to 64) into `RAW/PICTnnnn.S16`, then takes the normal JPEG. `tools/raw/convert.py` makes a
+  DNG from it. Needs a steady camera. Untested on hardware at release.
+- Settings buffer 6 KB (HACK.INI is about 5.3 KB) to make room.
+
 ## RAW+ 1.0.0-rawj.6 (2026-12-16)
 - RAW ON/OFF in the PLAY menu (saved as `raw = on/off`). `raw_pair` still has to be on for the
   row to appear.

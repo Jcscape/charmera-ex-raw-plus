@@ -37,7 +37,7 @@ int patch32(u32 addr, u32 expect, u32 value)
     return 1;
 }
 
-static char cfg_buf[8192];
+static char cfg_buf[6144];   /* HACK.INI is about 5.3 KB; a longer file is read but never written back */
 static int cfg_len, cfg_cut;   /* cfg_cut: the file did not fit, so never write it back */
 
 void cfg_load(void)

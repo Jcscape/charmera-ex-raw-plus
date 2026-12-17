@@ -15,6 +15,8 @@ void raw_probe_apply(void);
 int raw_probe_enabled(void);
 int raw_probe_hooked(void);
 void raw_probe_set(int on);
+int raw_long_get(void);
+void raw_long_set(int s);
 void raw_probe_capture(int w, int h);
 void raw_probe_finish(u32 status);
 void raw_probe_gallery(void);

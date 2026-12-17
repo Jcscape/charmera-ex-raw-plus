@@ -14,15 +14,15 @@ def unpack(raw,layout):
         else:
             result.extend(((a<<2)|(e&3),(b<<2)|((e>>2)&3),(c<<2)|((e>>4)&3),(d<<2)|(e>>6)))
     return result
-def make_dng(samples,cfa,black=0,full=False,neutral=(1,1,1)):
-    if len(samples)!=W*H or samples.typecode!='H' or max(samples)>1023:raise ValueError('invalid sensor plane')
+def make_dng(samples,cfa,black=0,full=False,neutral=(1,1,1),white=1023):
+    if len(samples)!=W*H or samples.typecode!='H' or max(samples)>white:raise ValueError('invalid sensor plane')
     if cfa not in ('BGGR','GBRG','GRBG','RGGB') or not 0<=black<1023:raise ValueError('invalid CFA or black level')
     entries={}
     def add(key,kind,*values):
         fmt={1:'B',2:'B',3:'H',4:'I',5:'I',10:'i'}[kind]
         entries[key]=(kind,len(values)//(2 if kind in (5,10) else 1),struct.pack('<'+fmt*len(values),*values))
     def string(key,value):add(key,2,*value.encode('ascii'),0)
-    for k,v in [(254,0),(256,W),(257,H),(273,0),(278,H),(279,W*H*2),(50717,1023)]:add(k,4,v)
+    for k,v in [(254,0),(256,W),(257,H),(273,0),(278,H),(279,W*H*2),(50717,white)]:add(k,4,v)
     for k,v in [(258,16),(259,1),(262,32803),(274,1),(277,1),(284,1),(50711,1),(50714,black),(50778,21)]:add(k,3,v)
     string(270,'Uncalibrated test conversion. Verify sensor packing and color before use.')
     string(271,'Kodak');string(272,'Charmera v008 experimental');string(305,'Charmera R10 lab')
@@ -72,6 +72,22 @@ def white_balance(plane,jpeg,black=0):
     n=(rm/jm)/(rm[1]/jm[1])
     return tuple(float(x) for x in n)
 def convert(src,dst,layout,cfa,black,first,full=False,jpeg=None):
+    head=src.read_bytes()[:32]
+    if head[:4]==b'CS16':          # long exposure: sum of `frames` 10-bit frames
+        frames=struct.unpack_from('<I',head,16)[0]
+        if not 1<=frames<=64 or src.stat().st_size!=32+W*H*2:raise ValueError('bad S16 file')
+        plane=array('H',src.read_bytes()[32:])
+        if sys.byteorder!='little':plane.byteswap()
+        neutral=(1,1,1)
+        if jpeg is None:
+            guess=src.resolve().parent.parent/'DCIM'/(src.stem+'.jpg')
+            jpeg=guess if guess.exists() else None
+        if jpeg and cfa=='BGGR':
+            avg=array('H',(v//frames for v in plane))
+            neutral=white_balance(avg,jpeg,black)
+        data=make_dng(plane,cfa,black*frames,full,neutral,1023*frames)
+        with dst.open('xb') as f:f.write(data)
+        return frames
     if not 0<=first<=8:raise ValueError('first row must be between 0 and 8')
     if src.stat().st_size!=1164848:raise ValueError('wrong file size')
     seq,payload=check(src.read_bytes())
