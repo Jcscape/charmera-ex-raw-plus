@@ -47,9 +47,14 @@ JPEG. `RAW failed` means RAW is off until the next power-on.
 | 1,164,832 | 16 | `END!`, FNV-1a 32 checksum of the pixel bytes, photo number, 1164800 |
 
 The pixels are 10-bit samples packed four per five bytes (`le10` in the converter), in a BGGR
-mosaic. Those two settings give correct images on the tested camera. Black level, white level
-and the color matrix in the DNG are provisional, not measured. Expect to set white balance by
-eye.
+mosaic. Those two settings give correct images on the tested camera.
+
+**White balance:** if the matching camera JPEG is next to the RAW (`../DCIM/PICTnnnn.jpg`, or pass
+`--jpeg`), the converter writes the camera's white balance into the DNG as As Shot. It
+compares the two frames over the area the JPEG covers, ignoring clipped and very dark areas, so
+the DNG opens with the same color balance as the JPEG. The film look's tint is included. This
+needs `pip install numpy pillow`. Without them, or without the JPEG, white balance is left at
+1, 1, 1. The color matrix, black level and white level are still provisional.
 
 ## Geometry
 

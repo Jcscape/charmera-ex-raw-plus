@@ -14,7 +14,7 @@ def unpack(raw,layout):
         else:
             result.extend(((a<<2)|(e&3),(b<<2)|((e>>2)&3),(c<<2)|((e>>4)&3),(d<<2)|(e>>6)))
     return result
-def make_dng(samples,cfa,black=0,full=False):
+def make_dng(samples,cfa,black=0,full=False,neutral=(1,1,1)):
     if len(samples)!=W*H or samples.typecode!='H' or max(samples)>1023:raise ValueError('invalid sensor plane')
     if cfa not in ('BGGR','GBRG','GRBG','RGGB') or not 0<=black<1023:raise ValueError('invalid CFA or black level')
     entries={}
@@ -35,7 +35,7 @@ def make_dng(samples,cfa,black=0,full=False):
     # Assumed linear sRGB-like response under D65. No v008 color measurements yet.
     matrix=(3240454,-1537139,-498531,-969266,1876011,41556,55643,-204026,1057225)
     add(50721,10,*(i for m in matrix for i in (m,1000000)))
-    add(50728,5,1,1,1,1,1,1)
+    add(50728,5,*(i for v in neutral for i in (int(round(v*1000000)),1000000)))
     base=8+2+12*len(entries)+4
     def align(n):return (n+3)&~3
     pos=align(base)+sum(align(len(x)) for _,_,x in entries.values() if len(x)>4)
@@ -51,7 +51,27 @@ def make_dng(samples,cfa,black=0,full=False):
     plane=samples[:]
     if sys.byteorder!='little':plane.byteswap()
     return bytes(head)+plane.tobytes()
-def convert(src,dst,layout,cfa,black,first,full=False):
+def white_balance(plane,jpeg,black=0):
+    """As-shot neutral from the camera's own JPEG of the same scene (taken ~0.5 s later).
+    Compares mean linear R, G, B of the RAW's centre 960x720 (what the JPEG covers) with the
+    JPEG, ignoring clipped and very dark areas. Needs numpy and Pillow; returns (1,1,1) without."""
+    try:
+        import numpy as np
+        from PIL import Image
+    except ImportError:
+        return (1,1,1)
+    a=np.frombuffer(plane.tobytes(),dtype='<u2').reshape(H,W).astype(np.float64)-black
+    a=a[:,160:1120]
+    r,g,b=a[1::2,1::2],(a[0::2,1::2]+a[1::2,0::2])/2,a[0::2,0::2]   # BGGR: B at (0,0), R at (1,1)
+    j=np.asarray(Image.open(jpeg).convert('RGB').resize((480,360)),dtype=np.float64)/255
+    j=np.where(j<=0.04045,j/12.92,((j+0.055)/1.055)**2.4)
+    raw=np.stack([r,g,b],-1)
+    ok=(raw.max(-1)<0.9*(1023-black))&(raw.min(-1)>0.02*(1023-black))&(j.max(-1)<0.97)&(j.min(-1)>0.01)
+    if ok.sum()<2000:return (1,1,1)
+    rm,jm=raw[ok].mean(0),j[ok].mean(0)
+    n=(rm/jm)/(rm[1]/jm[1])
+    return tuple(float(x) for x in n)
+def convert(src,dst,layout,cfa,black,first,full=False,jpeg=None):
     if not 0<=first<=8:raise ValueError('first row must be between 0 and 8')
     if src.stat().st_size!=1164848:raise ValueError('wrong file size')
     seq,payload=check(src.read_bytes())
@@ -61,7 +81,13 @@ def convert(src,dst,layout,cfa,black,first,full=False):
         raise ValueError('unwritten sensor bytes in selected image')
     plane=unpack(active,layout)
     if min(plane)==max(plane):raise ValueError('constant image, check the capture')
-    data=make_dng(plane,cfa,black,full)
+    neutral=(1,1,1)
+    if jpeg is None:
+        guess=src.resolve().parent.parent/'DCIM'/(src.stem+'.jpg')
+        jpeg=guess if guess.exists() else None
+    if jpeg and cfa=='BGGR':
+        neutral=white_balance(plane,jpeg,black)
+    data=make_dng(plane,cfa,black,full,neutral)
     with dst.open('xb') as f:
         if f.write(data)!=len(data):raise IOError('short write')
         f.flush();os.fsync(f.fileno())
@@ -73,9 +99,10 @@ if __name__=='__main__':
     p.add_argument('--cfa',required=True,choices=['BGGR','GBRG','GRBG','RGGB'])
     p.add_argument('--first',type=int,default=0);p.add_argument('--black',type=int,default=0)
     p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--jpeg',type=Path,help='matching camera JPEG for white balance (default: ../DCIM/<same name>.jpg)')
     p.add_argument('--full',action='store_true',help='show the whole 1280x720 sensor (no 4:3 crop)')
     a=p.parse_args()
     if a.output.suffix.lower()!='.dng':p.error('use a .dng output filename')
-    try:seq=convert(a.source,a.output,a.packing,a.cfa,a.black,a.first,a.full)
+    try:seq=convert(a.source,a.output,a.packing,a.cfa,a.black,a.first,a.full,a.jpeg)
     except (ValueError,OSError) as e:p.error(str(e))
     print('Saved shot',seq,'with provisional color. Keep the original R10.')
