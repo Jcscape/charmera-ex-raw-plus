@@ -1,5 +1,15 @@
 # Changelog
 
+## RAW+ 1.0.0-rawj.3 (2026-12-16)
+Fork of Charmera EX 1.0.0 (commit de314a1).
+
+- **RAW + JPEG pairs** on v008 cameras (`raw_pair`), saved as `RAW/PICTnnnn.R10` with a desktop
+  DNG converter in `tools/raw/`. See docs/RAW.md.
+- **Last film memory** (`remember_film`), **self timer** (PLAY menu), **capture blink**
+  (`capture_blink`).
+- Smaller key, timing and edge debug buffers to fit the loader's 64 KB.
+- Factory restore through `HACK.BIN` (docs/RESTORE.md) works as in upstream.
+
 ## 1.0.0 (2026-12-07)
 The first Charmera EX release, based on
 [charmera-film-mods](https://github.com/Hyperlite-Media/charmera-film-mods) by Hyperlite Media.

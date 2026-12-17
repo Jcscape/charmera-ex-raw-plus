@@ -1,3 +1,62 @@
+# Charmera EX RAW+
+
+**A fork of [Charmera EX](https://github.com/99z/charmera-ex) that adds RAW + JPEG capture to
+the first-generation (v008 / SP140A-class) Kodak Charmera**, plus a few everyday features: the
+camera remembers the last film, a self timer, and a capture blink. Everything else is Charmera EX,
+described below the line.
+
+> [!WARNING]
+> Experimental. Built with AI help (ChatGPT, then Claude) and tested on **one** v008 camera:
+> 14 RAW+JPEG pairs over several power-ons, plus video and gallery use after RAW shots. Use at
+> your own risk. No firmware is changed beyond the normal Charmera EX install. The RAW feature
+> is in `HACK.BIN` and turns off with `raw_pair = off`.
+
+## What it adds
+
+- **RAW + JPEG pairs** (`raw_pair = on`, v008 only). Each shutter press saves the normal
+  filtered JPEG in `DCIM` and the camera's full **1280 × 720 ten-bit Bayer frame** as
+  `RAW/PICTnnnn.R10`, with the same number. The RAW is untouched by the film look, sharpening
+  and JPEG compression, and covers the **whole sensor**. The stock JPEG only uses the middle
+  960 × 720, shrinks it to 800 × 600 and enlarges it to 1440 × 1080.
+  `tools/raw/convert.py` turns an R10 into a DNG (`--full` keeps the whole frame). See
+  [docs/RAW.md](docs/RAW.md).
+- **Last film memory** (`remember_film = on`): photo mode reopens on the last film.
+- **Self timer**: off, 3 s or 10 s, from the PLAY menu.
+- **Capture blink** (`capture_blink = on`): the preview goes black for the capture. With RAW on,
+  it stays black from the press until the JPEG frame is taken, so you know when to hold still.
+
+## How RAW + JPEG works
+
+The camera's firmware contains a native RAW request path. On each press the mod:
+
+1. checks that the image processor is on the normal photo route,
+2. requests one 10-bit frame into a guarded buffer,
+3. restores the photo route and checks it register by register,
+4. clears the finished request (as [charmera-raw](https://github.com/filmicgaze/charmera-raw)
+   does on v012), and
+5. lets the stock shutter take the JPEG.
+
+After the JPEG is saved, the RAW buffer is checked: no late writes, guards intact, no
+untouched areas. Only then is it written with a checksum, and the memory is freed.
+
+The JPEG is the **next exposure, about 0.5 s after the RAW** (that delay is the stock shutter),
+not the same frame. RAW adds about 0.15 s of shutter lag and about 0.5 s of card writing after
+each shot. If anything looks wrong before the sensor mode switch, that press is a normal JPEG.
+After the switch, any doubt turns RAW off until the next power-on, and the buffer is never
+freed. `RAWPAIR.TXT` on the card logs every shot.
+
+## Credits
+
+[Charmera EX](https://github.com/99z/charmera-ex) by 99z (0BSD) and
+[charmera-film-mods](https://github.com/Hyperlite-Media/charmera-film-mods) by Hyperlite Media
+(MIT), on which this is built. The RAW request and restore sequence come from AI-assisted
+reverse engineering of the public v008 image from
+[the-dumping-grounds](https://github.com/the-dumping-grounds). The record-clearing approach follows
+[charmera-raw](https://github.com/filmicgaze/charmera-raw), whose RF16 converter also guided the DNG
+tool. Additions in this fork are under 0BSD, like Charmera EX's own code. See [LICENSE](LICENSE).
+
+---
+
 # Charmera EX
 
 ![Charmera EX](assets/banner.png)
@@ -37,7 +96,7 @@ build reports the same version, `202505201029`.
 | Build | Sensor | Status |
 |---|---|---|
 | **v012** | OmniVision OV9732 (later cameras, including the Millennium Edition) | **supported**, tested on a camera |
-| **v008** | SuperPix SP140A-class (first cameras) | **experimental**: built and emulator-tested, not yet run on a camera |
+| **v008** | SuperPix SP140A-class (first cameras) | **experimental** upstream. This fork runs on one v008 camera, and RAW + JPEG is v008 only |
 
 To tell which one your camera needs, run `python3 tools/which_build.py PICT0001.jpg` on a photo
 it took on its **original** firmware. Flashing the wrong build leaves photo and video mode frozen

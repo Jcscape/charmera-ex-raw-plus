@@ -236,7 +236,7 @@ static int edge_value(int orig, int mode)
 #define EDGE_REG     (*(volatile u32 *)0xD0800290)  /* edge thresholds + gain (byte 2) */
 
 static int edge_log;
-static char elog[1200];
+static char elog[600];
 static int elen;
 
 /* Debug: records what was set and what the hardware reads back (setting edge_log). */
@@ -329,6 +329,23 @@ static int film_ev_step(void)
 #define VIS_X1      136
 #define TEXT_LIGHT  0xEB80  /* RGB565: orange (238, 113, 0) */
 #define TEXT_DARK   0x1080  /* RGB565: near black */
+
+/* Called only by the physical up/down paths after stock updates MODE_BYTE. */
+static int film_select(int mode)
+{
+    int result = film_set(mode);
+    last_film_select(MODE_BYTE);
+    return result;
+}
+
+/* This photo-entry slot called a stock no-op. Restore before live view starts. */
+static void film_resume(void)
+{
+    int mode = last_film_get();
+    if (mode < 0) return;
+    MODE_BYTE = mode;
+    film_set(mode);
+}
 
 /* On-screen labels: upper case, digits, '-' and space. */
 static const char labels[MODES][16] = {
@@ -427,10 +444,10 @@ static void draw_line(unsigned short *frame, const char *text, int y)
 #define KEY_POWER   0x7063  /* short press: options screen */
 #define KEY_OFF     0x7006  /* power off */
 
-enum { ROW_EXPOSURE, ROW_CONTRAST, ROW_FADE, ROW_SATURATION, ROW_WARMTH, ROW_WB, ROW_SHARPNESS,
-       ROW_BORDER, ROW_FLASH, ROW_BURST, ROW_LOTTERY, ROW_GRAIN, ROW_PIXEL, ROW_GALLERY, ROWS };
+enum { ROW_EXPOSURE, ROW_TIMER, ROW_CONTRAST, ROW_FADE, ROW_SATURATION, ROW_WARMTH, ROW_WB,
+       ROW_SHARPNESS, ROW_BORDER, ROW_FLASH, ROW_BURST, ROW_LOTTERY, ROW_GRAIN, ROW_PIXEL, ROW_GALLERY, ROWS };
 static const char row_names[ROWS][12] = {
-    "EXPOSURE", "CONTRAST", "FADE", "SATURATION", "WARMTH", "WB", "SHARPNESS", "BORDER", "FLASH",
+    "EXPOSURE", "TIMER", "CONTRAST", "FADE", "SATURATION", "WARMTH", "WB", "SHARPNESS", "BORDER", "FLASH",
     "BURST", "LOTTERY", "GRAIN", "PIXEL", "GALLERY",
 };
 static int menu_open, menu_row, menu_dirty, flash_dirty, extras_dirty;
@@ -470,6 +487,10 @@ static void menu_text(char *buf, int mode)
         else fw_sprintf(buf, "%s %d", row_names[menu_row], extras_lottery());
         break;
     case ROW_PIXEL:      fw_sprintf(buf, "%s %s", row_names[menu_row], pixel_name()); break;
+    case ROW_TIMER:
+        if (timer_seconds()) fw_sprintf(buf, "TIMER %dS", timer_seconds());
+        else fw_sprintf(buf, "TIMER OFF");
+        break;
     case ROW_GRAIN:
         if (!extras_grain()) fw_sprintf(buf, "%s OFF", row_names[menu_row]);
         else fw_sprintf(buf, "%s %d", row_names[menu_row], extras_grain());
@@ -506,6 +527,7 @@ static void menu_adjust(int mode, int dir)
     case ROW_LOTTERY:    extras_set_lottery(extras_lottery() + dir); extras_dirty = 1; return;
     case ROW_GRAIN:      extras_set_grain(extras_grain() + 8 * dir); extras_dirty = 1; return;
     case ROW_PIXEL:      pixel_set_mode(pixel_mode() + dir); extras_dirty = 1; return;
+    case ROW_TIMER:      timer_adjust(dir); return;
     default:             return;
     }
     menu_dirty = 1;
@@ -569,9 +591,11 @@ static int menu_key(u32 msg)
     case KEY_PLAY:
         if (menu_row == ROW_GALLERY) {
             menu_close();
+            raw_probe_gallery();
             return 0;   /* let photo mode open the gallery */
         }
         menu_row++;
+        if (menu_row == ROW_TIMER && !timer_available()) menu_row++;
         return 1;
     }
     return 0;
@@ -633,6 +657,7 @@ static int photo_number(void)
 /* Replaces the stock frame overlay call in the capture path; buf is the full-size photo. */
 static int film_capture(unsigned char *buf, int w, int h)
 {
+    raw_probe_capture(w, h);
     int mode = MODE_BYTE;
     char label[28], note[12];
     u32 t0 = extras_ticks();
@@ -748,6 +773,19 @@ void film_apply(void)
     RAM32(SETTER + 4) = (u32)film_set;
     RAM32(SETTER) = 0xE51FF004;
     log_printf("film: %d looks installed, setter at 0x%08x, gains x%d/32\r\n", modes, (u32)film_set, FW_GAIN_NORMAL);
+    if (cfg_int("remember_film", 1) == 1 &&
+        RAM32(FW_PHOTO_FILM_ENTRY_CALL) == FW_WORD_PHOTO_FILM_ENTRY_CALL &&
+        RAM32(FW_FILM_DOWN_CALL) == FW_WORD_FILM_DOWN_CALL &&
+        RAM32(FW_FILM_UP_CALL) == FW_WORD_FILM_UP_CALL) {
+        last_film_load(modes);
+        patch32(FW_PHOTO_FILM_ENTRY_CALL, FW_WORD_PHOTO_FILM_ENTRY_CALL,
+                arm_bl(FW_PHOTO_FILM_ENTRY_CALL, (u32)film_resume));
+        patch32(FW_FILM_DOWN_CALL, FW_WORD_FILM_DOWN_CALL,
+                arm_bl(FW_FILM_DOWN_CALL, (u32)film_select));
+        patch32(FW_FILM_UP_CALL, FW_WORD_FILM_UP_CALL,
+                arm_bl(FW_FILM_UP_CALL, (u32)film_select));
+        log_printf("film: last filter memory on (saved mode %d)\r\n", last_film_get());
+    }
     if (show_names) {
         name_frames = cfg_int("film_name_frames", 60);
         log_printf("film: names on screen (%d frames, 0 = always)\r\n", name_frames);

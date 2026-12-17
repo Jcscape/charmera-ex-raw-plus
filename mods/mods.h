@@ -10,6 +10,21 @@ void language_apply(void);
 int language_key(u32 msg);
 int language_active(void);
 int restore_apply(void);
+void blink_apply(void);
+void raw_probe_apply(void);
+int raw_probe_enabled(void);
+void raw_probe_capture(int w, int h);
+void raw_probe_finish(u32 status);
+void raw_probe_gallery(void);
+void blink_hold(int on);
+int timer_enable(void);
+int timer_available(void);
+int timer_seconds(void);
+void timer_adjust(int direction);
+void timer_preview(unsigned short *frame);
+void last_film_load(int count);
+int last_film_get(void);
+void last_film_select(int mode);
 
 /* PIXEL modes (mods/pixel.c): two-tone, dither and four-shade looks. */
 void pixel_apply(void);

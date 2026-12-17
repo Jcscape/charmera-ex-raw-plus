@@ -30,3 +30,11 @@ __pycache__/
 
 # Release archives (tools/make_release.py)
 dist/
+
+# RAW + JPEG output and state files from the card
+*.R10
+*.dng
+*.DNG
+RAW/
+RAWPAIR.TXT
+LASTFILM.DAT
