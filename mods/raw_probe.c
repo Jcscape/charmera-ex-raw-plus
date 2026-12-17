@@ -237,6 +237,12 @@ static int long_exposure(void)
         return 1;
     }
     raw_block = (volatile B *)a;
+    {
+        u32 nodes = 0;
+        U gap = largest_gap(&nodes);
+        note("long: start, acc %08x raw %08x gap %07x\r\n", (U)acc, a, gap, 0);
+        write_log();                   /* breadcrumb: survives a crash below */
+    }
     for (U i = 0; i < 1280 * HEIGHT; i++) acc[i] = 0;
     for (U i = 0; i < GUARD / 4; i++) {
         ((volatile U *)a)[i] = pattern(i);
@@ -301,6 +307,7 @@ static int long_exposure(void)
     }
     note("long: %d frames in %dms (code %d), align %d px\r\n", acc_frames, (fw_ticks() - t0) * 10, result,
          rf ? 2 * most : (U)-1);
+    write_log();                       /* breadcrumb: frames done, JPEG next */
     t_press = fw_ticks();
     if (!route) { write_log(); blink_hold(0); }
     return route;
@@ -308,7 +315,11 @@ static int long_exposure(void)
 
 static int pair_shutter(void)
 {
-    if (long_secs && !acc) {
+    if (acc) {                         /* previous long exposure still being saved */
+        note("long: still saving, press ignored\r\n", 0, 0, 0, 0);
+        return -1;
+    }
+    if (long_secs) {
         if (!long_exposure()) return -1;
         int r = fw_shutter();
         if (r < 0) { blink_hold(0); if (acc) { fw_free(acc); acc = 0; } }

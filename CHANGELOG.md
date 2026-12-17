@@ -1,5 +1,12 @@
 # Changelog
 
+## RAW+ 1.0.0-rawj.12 (2026-12-17)
+- A shutter press while a long exposure is still saving is now ignored instead of starting a
+  single RAW with the long exposure's memory still in use.
+- RAWPAIR.TXT breadcrumbs at the start and end of each long exposure (memory addresses and the
+  allocator gap), to locate a crash seen on the second aligned exposure of a boot.
+- rawj.11 on hardware: 10 aligned frames in 5.3 s (rawj.10: 7).
+
 ## RAW+ 1.0.0-rawj.11 (2026-12-17)
 - Faster ALIGN: one green sample per Bayer cell, a three-level search (40x22, 160x90, 640x360),
   and a sparser fine comparison. Exact on simulated shake up to 118 px, also 8x darker with heavy noise.
