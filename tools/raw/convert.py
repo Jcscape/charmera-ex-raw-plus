@@ -74,7 +74,7 @@ def white_balance(plane,jpeg,black=0):
 def convert(src,dst,layout,cfa,black,first,full=False,jpeg=None):
     head=src.read_bytes()[:32]
     if head[:4]==b'CS16':          # long exposure: sum of `frames` 10-bit frames
-        frames=struct.unpack_from('<I',head,16)[0]
+        frames,trail=struct.unpack_from('<I',head,16)[0],struct.unpack_from('<I',head,24)[0]
         if not 1<=frames<=64 or src.stat().st_size!=32+W*H*2:raise ValueError('bad S16 file')
         plane=array('H',src.read_bytes()[32:])
         if sys.byteorder!='little':plane.byteswap()
@@ -83,9 +83,10 @@ def convert(src,dst,layout,cfa,black,first,full=False,jpeg=None):
             guess=src.resolve().parent.parent/'DCIM'/(src.stem+'.jpg')
             jpeg=guess if guess.exists() else None
         if jpeg and cfa=='BGGR':
-            avg=array('H',(v//frames for v in plane))
+            avg=plane if trail else array('H',(v//frames for v in plane))
             neutral=white_balance(avg,jpeg,black)
-        data=make_dng(plane,cfa,black*frames,full,neutral,1023*frames)
+        n=1 if trail else frames      # trail (lighten) keeps the brightest 10-bit value
+        data=make_dng(plane,cfa,black*n,full,neutral,1023*n)
         with dst.open('xb') as f:f.write(data)
         return frames
     if not 0<=first<=8:raise ValueError('first row must be between 0 and 8')

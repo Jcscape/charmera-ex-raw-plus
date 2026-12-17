@@ -1,5 +1,10 @@
 # Changelog
 
+## RAW+ 1.0.0-rawj.8 (2026-12-16)
+- **TRAIL** 2S/5S/10S in the LONG row (`long = -2/-5/-10`): lighten stacking, so the brightest
+  value per pixel wins, for light trails. About 5 frames a second, so fast lights leave dotted trails.
+- The 5 s average mode ran on the camera: 20 frames in 5.0 s.
+
 ## RAW+ 1.0.0-rawj.7 (2026-12-16)
 - **LONG** exposure in the PLAY menu (OFF/2S/5S/10S, `long`): sums RAW frames for that time (up
   to 64) into `RAW/PICTnnnn.S16`, then takes the normal JPEG. `tools/raw/convert.py` makes a

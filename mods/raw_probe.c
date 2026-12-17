@@ -239,7 +239,9 @@ static int long_exposure(void)
     }
     U t0 = fw_ticks(), result = 0;
     acc_frames = 0;
-    while (acc_frames < 64 && fw_ticks() - t0 < (U)long_secs * 100) {
+    int trail = long_secs < 0;
+    U secs = trail ? -long_secs : long_secs;
+    while (acc_frames < 64 && fw_ticks() - t0 < secs * 100) {
         blink_hold(1);
         for (U i = 0; i < sizeof shot; i++) ((B *)&shot)[i] = 0;
         shot.req = (Request){0, 10, 0, 0, 1280, HEIGHT, 0, a + GUARD, 0, 0};
@@ -252,10 +254,11 @@ static int long_exposure(void)
         unsigned short *o = acc;
         for (U i = 0; i < HEIGHT * ROW; i += 5, o += 4) {
             U b0 = p[i], b1 = p[i + 1], b2 = p[i + 2], b3 = p[i + 3], b4 = p[i + 4];
-            o[0] += b0 | ((b1 & 3) << 8);
-            o[1] += (b1 >> 2) | ((b2 & 15) << 6);
-            o[2] += (b2 >> 4) | ((b3 & 63) << 4);
-            o[3] += (b3 >> 6) | (b4 << 2);
+            U v[4] = { b0 | ((b1 & 3) << 8), (b1 >> 2) | ((b2 & 15) << 6),
+                       (b2 >> 4) | ((b3 & 63) << 4), (b3 >> 6) | (b4 << 2) };
+            for (int k = 0; k < 4; k++)
+                if (!trail) o[k] += v[k];
+                else if (v[k] > o[k]) o[k] = v[k];   /* lighten: brightest value wins */
         }
         acc_frames++;
     }
@@ -378,7 +381,7 @@ static void save_long(int number)
     if (fd < 0) { fw_sprintf(name, "C:\\PICT%04d.S16", number); fd = create_new(name); }
     int ok = fd >= 0;
     if (ok) {
-        U header[8] = { 0x36315343, 1, 1280, HEIGHT, acc_frames, (U)number, 0, 0 };
+        U header[8] = { 0x36315343, 1, 1280, HEIGHT, acc_frames, (U)number, long_secs < 0, 0 };
         ok = fw_write(fd, header, 32) == 32;
         for (U i = 0; ok && i < 1280 * HEIGHT; i += 1280 * 8)
             ok = fw_write(fd, acc + i, 1280 * 8 * 2) == 1280 * 8 * 2;
@@ -441,7 +444,8 @@ void raw_probe_apply(void)
     u32 branch = 0xEB000000u | ((((u32)pair_shutter - site - 8) >> 2) & 0x00FFFFFFu);
     raw_on = cfg_int("raw", 1) != 0;
     long_secs = cfg_int("long", 0);
-    if (long_secs != 2 && long_secs != 5 && long_secs != 10) long_secs = 0;
+    { int a = long_secs < 0 ? -long_secs : long_secs;
+      if (a != 2 && a != 5 && a != 10) long_secs = 0; }
     enabled = patch32(site, FW_WORD_PHOTO_SHUTTER_CALL, branch);
     log_printf("RAW+JPEG: %s\r\n", (u32)(enabled ? "on, see RAWPAIR.TXT" : "shutter hook not as expected"));
 }

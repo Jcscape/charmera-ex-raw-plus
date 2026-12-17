@@ -491,7 +491,8 @@ static void menu_text(char *buf, int mode)
         fw_sprintf(buf, "RAW %s", (u32)(raw_probe_enabled() ? "ON" : "OFF"));
         break;
     case ROW_LONG:
-        if (raw_long_get()) fw_sprintf(buf, "LONG %dS", raw_long_get());
+        if (raw_long_get() > 0) fw_sprintf(buf, "LONG %dS", raw_long_get());
+        else if (raw_long_get() < 0) fw_sprintf(buf, "TRAIL %dS", -raw_long_get());
         else fw_sprintf(buf, "LONG OFF");
         break;
     case ROW_TIMER:
@@ -542,10 +543,10 @@ static void menu_adjust(int mode, int dir)
     case ROW_TIMER:      timer_adjust(dir); return;
     case ROW_RAW:        raw_probe_set(!raw_probe_enabled()); extras_dirty = 1; return;
     case ROW_LONG: {
-        static const char steps[4] = { 0, 2, 5, 10 };
+        static const signed char steps[7] = { 0, 2, 5, 10, -2, -5, -10 };
         int i = 0;
-        while (i < 3 && steps[i] != raw_long_get()) i++;
-        raw_long_set(steps[(i + (dir > 0 ? 1 : 3)) % 4]);
+        while (i < 6 && steps[i] != raw_long_get()) i++;
+        raw_long_set(steps[(i + (dir > 0 ? 1 : 6)) % 7]);
         extras_dirty = 1;
         return;
     }
