@@ -3,8 +3,8 @@
  * Each shutter press first takes one 1280 x 720 ten-bit sensor frame through the native
  * RAW request, puts the image processor back on the normal photo route, and then lets the
  * stock shutter queue the normal filtered JPEG (the next exposure, a few frames later).
- * When the JPEG has been saved, the RAW is checked and written as C:\RAW\PICTnnnn.R10
- * (or C:\PICTnnnn.R10 without a RAW folder), with the JPEG's number, and its memory freed.
+ * When the JPEG has been saved, the RAW is checked and written as C:\RAW\PICTnnnn.DNG
+ * (or C:\PICTnnnn.DNG without a RAW folder), with the JPEG's number, and its memory freed.
  *
  * rawj.2: only the checks that must happen before the JPEG stay on the shutter path. The
  * buffer is filled word by word, and the slow integrity checks (late-write sample, guards,
@@ -213,7 +213,7 @@ static int take_raw(void)
 }
 
 /* Timed long exposure: sum RAW frames for long_secs (up to 64 frames) into acc, then take the
-   normal JPEG. acc is written as RAW/PICTnnnn.S16 after the JPEG is saved. Returns 1 to go on
+   normal JPEG. acc is written as RAW/PICTnnnn.DNG after the JPEG is saved. Returns 1 to go on
    with the JPEG. */
 static int long_exposure(void)
 {
@@ -347,48 +347,76 @@ static U verify(void)
     return 0;
 }
 
-static int save_raw(int number)
+#include "dng_header.h"
+
+static void put32(B *b, U off, U v)
+{
+    for (int i = 0; i < 4; i++) b[off + i] = v >> (8 * i);
+}
+
+/* Writes RAW\PICTnnnn.DNG: the fixed header, then the 1280 x 720 16-bit BGGR plane.
+   As Shot white balance is a gray-world estimate from the plane (sparse, unclipped samples). */
+static int write_dng(int number, const unsigned short *plane, U white)
 {
     char name[24];
-    fw_sprintf(name, "C:\\RAW\\PICT%04d.R10", number);
+    B *head = fw_malloc(DNG_HEADER_LEN);
+    if (!head) return 0;
+    for (U i = 0; i < DNG_HEADER_LEN; i++) head[i] = dng_header[i];
+    U r = 0, g = 0, b = 0, hi = white - white / 20, lo = white / 50;
+    for (U y = 0; y + 1 < HEIGHT; y += 16)
+        for (U x = 0; x + 1 < 1280; x += 16) {
+            const unsigned short *q = plane + y * 1280 + x;
+            U bb = q[0], gg = (q[1] + q[1280]) / 2, rr = q[1281];
+            if (gg > lo && bb < hi && gg < hi && rr < hi) { r += rr; g += gg; b += bb; }
+        }
+    while ((r | g | b) >= (1u << 22)) { r >>= 1; g >>= 1; b >>= 1; }
+    if (g > 1000) {
+        put32(head, DNG_NEUTRAL_OFF, r * 1000 / g * 1000);
+        put32(head, DNG_NEUTRAL_OFF + 16, b * 1000 / g * 1000);
+    }
+    put32(head, DNG_WHITE_OFF, white);
+
+    fw_sprintf(name, "C:\\RAW\\PICT%04d.DNG", number);
     int fd = create_new(name);
     if (fd < 0 && fw_mkdir("C:\\RAW") >= 0)       /* fails harmlessly if RAW exists */
         fd = create_new(name);
     if (fd < 0) {
-        fw_sprintf(name, "C:\\PICT%04d.R10", number);
+        fw_sprintf(name, "C:\\PICT%04d.DNG", number);
         fd = create_new(name);
     }
-    if (fd < 0) return 0;
-    U header[8] = { 0x30315243, 1, 1280, HEIGHT, EXTRA, ROW, (U)number, SIZE };
-    U sum = 2166136261u;
-    int ok = fw_write(fd, header, 32) == 32;
-    for (U i = 0; ok && i < SIZE; i += ROW * 8) {
-        const volatile B *p = raw_block + GUARD + i;
-        for (U j = 0; j < ROW * 8; j++) sum = (sum ^ p[j]) * 16777619u;
-        ok = fw_write(fd, (const void *)p, ROW * 8) == ROW * 8;
+    int ok = fd >= 0 && fw_write(fd, head, DNG_HEADER_LEN) == DNG_HEADER_LEN;
+    fw_free(head);
+    for (U i = 0; ok && i < 1280 * HEIGHT; i += 1280 * 8)
+        ok = fw_write(fd, plane + i, 1280 * 8 * 2) == 1280 * 8 * 2;
+    if (fd >= 0) {
+        fw_delay(5);
+        ok = fw_close(fd) == 0 && ok;
     }
-    U footer[4] = { 0x21444e45, sum, (U)number, SIZE };
-    if (ok) ok = fw_write(fd, footer, 16) == 16;
-    fw_delay(5);
-    return fw_close(fd) == 0 && ok;
+    return ok;
+}
+
+static int save_raw(int number)
+{
+    unsigned short *plane = fw_malloc(1280 * HEIGHT * 2);
+    if (!plane) return 0;
+    const volatile B *p = raw_block + GUARD;
+    unsigned short *o = plane;
+    for (U i = 0; i < HEIGHT * ROW; i += 5, o += 4) {
+        U b0 = p[i], b1 = p[i + 1], b2 = p[i + 2], b3 = p[i + 3], b4 = p[i + 4];
+        o[0] = b0 | ((b1 & 3) << 8);
+        o[1] = (b1 >> 2) | ((b2 & 15) << 6);
+        o[2] = (b2 >> 4) | ((b3 & 63) << 4);
+        o[3] = (b3 >> 6) | (b4 << 2);
+    }
+    int ok = write_dng(number, plane, 1023);
+    fw_free(plane);
+    return ok;
 }
 
 static void save_long(int number)
 {
-    char name[24];
-    fw_sprintf(name, "C:\\RAW\\PICT%04d.S16", number);
-    int fd = create_new(name);
-    if (fd < 0) { fw_sprintf(name, "C:\\PICT%04d.S16", number); fd = create_new(name); }
-    int ok = fd >= 0;
-    if (ok) {
-        U header[8] = { 0x36315343, 1, 1280, HEIGHT, acc_frames, (U)number, long_secs < 0, 0 };
-        ok = fw_write(fd, header, 32) == 32;
-        for (U i = 0; ok && i < 1280 * HEIGHT; i += 1280 * 8)
-            ok = fw_write(fd, acc + i, 1280 * 8 * 2) == 1280 * 8 * 2;
-        fw_delay(5);
-        ok = fw_close(fd) == 0 && ok;
-    }
-    note("long: PICT%04d.S16 %s (%d frames)\r\n", (U)number, (U)(ok ? "saved" : "NOT saved"), acc_frames, 0);
+    int ok = write_dng(number, acc, long_secs < 0 ? 1023 : 1023 * acc_frames);
+    note("long: PICT%04d.DNG %s (%d frames)\r\n", (U)number, (U)(ok ? "saved" : "NOT saved"), acc_frames, 0);
 }
 
 void raw_probe_finish(u32 status)
@@ -417,7 +445,7 @@ void raw_probe_finish(u32 status)
              (t_raw - t_press) * 10, t_jpeg ? (t_jpeg - t_raw) * 10 : 0,
              (fw_ticks() - t_done) * 10);
     } else {
-        note("shot %d: could not write PICT%04d.R10\r\n", shots, (U)number, 0, 0);
+        note("shot %d: could not write PICT%04d.DNG\r\n", shots, (U)number, 0, 0);
     }
     release();
     if (shots <= 2) state("after");

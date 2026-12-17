@@ -69,7 +69,7 @@ void timer_preview(unsigned short *frame)
 int (*keys_handler)(u32 msg);
 
 static int key_log;
-static char klog[600];
+static char klog[256];
 static int klen, kcount;
 
 static void log_key(u32 msg)

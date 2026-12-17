@@ -69,7 +69,7 @@ static volatile int cur;          /* palette for the next photo and the live vie
 static void palette_next(void);
 
 /* Timing of the last captures, flushed to the card from photo mode's message loop. */
-static char tlog[500];
+static char tlog[256];
 static int tlen, tpending, tcount;
 static u32 t_fx;
 

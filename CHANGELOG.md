@@ -1,5 +1,11 @@
 # Changelog
 
+## RAW+ 1.0.0-rawj.9 (2026-12-17)
+- The camera now writes **DNG directly** (`RAW/PICTnnnn.DNG`, 16-bit, full 1280 x 720, gray-world
+  As Shot white balance) for single RAWs and long exposures, so editors open them straight off
+  the card. `tools/raw/convert.py` is only needed for older R10/S16 files.
+- Smaller key and timing debug logs to make room.
+
 ## RAW+ 1.0.0-rawj.8 (2026-12-16)
 - **TRAIL** 2S/5S/10S in the LONG row (`long = -2/-5/-10`): lighten stacking, so the brightest
   value per pixel wins, for light trails. About 5 frames a second, so fast lights leave dotted trails.

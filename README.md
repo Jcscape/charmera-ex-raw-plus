@@ -15,7 +15,7 @@ described below the line.
 
 - **RAW + JPEG pairs** (`raw_pair = on`, v008 only; switch RAW on and off from the PLAY menu). Each shutter press saves the normal
   filtered JPEG in `DCIM` and the camera's full **1280 × 720 ten-bit Bayer frame** as
-  `RAW/PICTnnnn.R10`, with the same number. The RAW is untouched by the film look, sharpening
+  `RAW/PICTnnnn.DNG`, with the same number, ready for Lightroom. The RAW is untouched by the film look, sharpening
   and JPEG compression, and covers the **whole sensor**. The stock JPEG only uses the middle
   960 × 720, shrinks it to 800 × 600 and enlarges it to 1440 × 1080.
   `tools/raw/convert.py` turns an R10 into a DNG (`--full` keeps the whole frame). See

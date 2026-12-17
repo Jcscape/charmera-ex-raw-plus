@@ -1,5 +1,9 @@
 # RAW + JPEG (v008)
 
+> Since rawj.9 the camera writes `RAW/PICTnnnn.DNG` directly (16-bit, full frame, provisional
+> color, gray-world white balance). The R10/S16 sections below describe older builds and
+> `tools/raw/convert.py`.
+
 ## Using it
 
 1. Install Charmera EX as usual (docs/INSTALL.md), using the **v008** build. Check with
